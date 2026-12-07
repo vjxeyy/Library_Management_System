@@ -21,15 +21,16 @@ struct bookrec
 
 FILE *librec;
 
+/* Main function */
 int main()
 {
     int choice = 0;
+    int ch;
 
     printf("\n===== LIBRARY MANAGEMENT SYSTEM =====\n");
 
     do
     {
-        
         printf("\nMENU:\n");
         printf("1. Add a Book\n");
         printf("2. Delete a Book\n");
@@ -42,8 +43,13 @@ int main()
 
         if (scanf("%d", &choice) != 1)
         {
+            if (feof(stdin))
+                break;
+
             printf("Invalid input!\n");
-            while (getchar() != '\n');
+
+            while ((ch = getchar()) != '\n' && ch != EOF);
+
             continue;
         }
 
@@ -86,6 +92,7 @@ int main()
     return 0;
 }
 
+/* Add a new book */
 void add_book()
 {
     printf("\nEnter Book ID: ");
@@ -93,7 +100,13 @@ void add_book()
     if (scanf("%d", &book.bid) != 1)
     {
         printf("Invalid Book ID!\n");
-        while (getchar() != '\n');
+        while (getchar() != '\n' && !feof(stdin));
+        return;
+    }
+
+    if (book.bid <= 0)
+    {
+        printf("Book ID must be positive!\n");
         return;
     }
 
@@ -104,10 +117,20 @@ void add_book()
     }
 
     printf("Enter Book Name: ");
-    scanf(" %99[^\n]", book.bname);
+
+    if (scanf(" %99[^\t\n]", book.bname) != 1)
+    {
+        printf("Invalid Book Name!\n");
+        return;
+    }
 
     printf("Enter Author Name: ");
-    scanf(" %99[^\n]", book.bauthor);
+
+    if (scanf(" %99[^\t\n]", book.bauthor) != 1)
+    {
+        printf("Invalid Author Name!\n");
+        return;
+    }
 
     book.bstatus = 'A';
 
@@ -127,6 +150,7 @@ void add_book()
     printf("Book added successfully!\n");
 }
 
+/* Display all books */
 void display_books()
 {
     char line[300];
@@ -142,7 +166,7 @@ void display_books()
     printf("\n%-10s %-30s %-25s %-10s\n",
            "Book ID", "Book Name", "Author", "Status");
 
-    printf("\n");
+    printf("--------------------------------------------------------------------------\n");
 
     while (fgets(line, sizeof(line), librec) != NULL)
     {
@@ -150,15 +174,19 @@ void display_books()
                    &book.bid, book.bname, book.bauthor,
                    &book.bstatus) == 4)
         {
-            printf("%-10d %-30s %-25s %-10s\n",
-                   book.bid, book.bname, book.bauthor,
-                   book.bstatus == 'A' ? "Available" : "Issued");
+            if (book.bstatus == 'A' || book.bstatus == 'I')
+            {
+                printf("%-10d %-30s %-25s %-10s\n",
+                       book.bid, book.bname, book.bauthor,
+                       book.bstatus == 'A' ? "Available" : "Issued");
+            }
         }
     }
 
     fclose(librec);
 }
 
+/* Search for a book */
 void search_book()
 {
     int id, found = 0;
@@ -169,7 +197,7 @@ void search_book()
     if (scanf("%d", &id) != 1)
     {
         printf("Invalid Book ID!\n");
-        while (getchar() != '\n');
+        while (getchar() != '\n' && !feof(stdin));
         return;
     }
 
@@ -187,7 +215,8 @@ void search_book()
                    &book.bid, book.bname, book.bauthor,
                    &book.bstatus) == 4)
         {
-            if (book.bid == id)
+            if (book.bid == id &&
+                (book.bstatus == 'A' || book.bstatus == 'I'))
             {
                 printf("\nBook Found!\n");
                 printf("Book ID   : %d\n", book.bid);
@@ -208,6 +237,7 @@ void search_book()
         printf("Book not found!\n");
 }
 
+/* Check whether a Book ID already exists */
 int book_id_exists(int id)
 {
     char line[300];
@@ -234,206 +264,214 @@ int book_id_exists(int id)
     return 0;
 }
 
+/* Issue a book */
 void issue_book()
 {
+    char info[300];
     int id, found = 0;
-    char line[300];
+    long line_start, pos;
+    char *last_tab;
+
+    librec = fopen("library.txt", "r+b");
+
+    if (librec == NULL)
+    {
+        printf("Library file not found!\n");
+        return;
+    }
 
     printf("\nEnter Book ID to issue: ");
 
     if (scanf("%d", &id) != 1)
     {
         printf("Invalid Book ID!\n");
-        while (getchar() != '\n');
-        return;
-    }
-
-    librec = fopen("library.txt", "r");
-
-    if (librec == NULL)
-    {
-        printf("No books found!\n");
-        return;
-    }
-
-    FILE *temp = fopen("temp.txt", "w");
-
-    if (temp == NULL)
-    {
+        while (getchar() != '\n' && !feof(stdin));
         fclose(librec);
-        printf("Unable to create temporary file!\n");
         return;
     }
 
-    while (fgets(line, sizeof(line), librec) != NULL)
+    while (1)
     {
-        if (sscanf(line, "%d\t%99[^\t]\t%99[^\t]\t %c",
-                   &book.bid, book.bname, book.bauthor,
-                   &book.bstatus) == 4)
-        {
-            if (book.bid == id)
-            {
-                found = 1;
+        line_start = ftell(librec);
 
-                if (book.bstatus == 'A')
+        if (fgets(info, sizeof(info), librec) == NULL)
+            break;
+
+        if (sscanf(info, "%d\t%99[^\t]\t%99[^\t]\t %c",
+                   &book.bid, book.bname,
+                   book.bauthor, &book.bstatus) != 4)
+            continue;
+
+        if (book.bid == id)
+        {
+            found = 1;
+
+            if (book.bstatus == 'I')
+            {
+                printf("Book is already issued!\n");
+            }
+            else if (book.bstatus == 'A')
+            {
+                last_tab = strrchr(info, '\t');
+
+                if (last_tab == NULL)
                 {
-                    book.bstatus = 'I';
-                    printf("Book issued successfully!\n");
+                    printf("Invalid book record!\n");
+                    break;
+                }
+
+                pos = line_start + (long)(last_tab - info) + 1;
+
+                if (fseek(librec, pos, SEEK_SET) != 0 ||
+                    fputc('I', librec) == EOF)
+                {
+                    printf("Unable to update book status!\n");
                 }
                 else
                 {
-                    printf("Book is already issued!\n");
+                    printf("Book issued successfully!\n");
                 }
-
-                fprintf(temp, "%d\t%s\t%s\t%c\n",
-                        book.bid, book.bname, book.bauthor,
-                        book.bstatus);
             }
             else
             {
-                fputs(line, temp);
+                printf("Invalid book status!\n");
             }
-        }
-        else
-        {
-            fputs(line, temp);
-        }
-    }
 
-    fclose(librec);
-    fclose(temp);
-
-    if (remove("library.txt") == 0)
-        rename("temp.txt", "library.txt");
-    else
-    {
-        remove("temp.txt");
-        printf("Unable to update library file!\n");
-        return;
+            break;
+        }
     }
 
     if (!found)
-        printf("Book not found!\n");
+        printf("Book ID not found!\n");
+
+    fclose(librec);
 }
 
+/* Return a book */
 void return_book()
 {
+    char info[300];
     int id, found = 0;
-    char line[300];
+    long line_start, pos;
+    char *last_tab;
+
+    librec = fopen("library.txt", "r+b");
+
+    if (librec == NULL)
+    {
+        printf("Library file not found!\n");
+        return;
+    }
 
     printf("\nEnter Book ID to return: ");
 
     if (scanf("%d", &id) != 1)
     {
         printf("Invalid Book ID!\n");
-        while (getchar() != '\n');
+        while (getchar() != '\n' && !feof(stdin));
+        fclose(librec);
         return;
     }
+
+    while (1)
+    {
+        line_start = ftell(librec);
+
+        if (fgets(info, sizeof(info), librec) == NULL)
+            break;
+
+        if (sscanf(info, "%d\t%99[^\t]\t%99[^\t]\t %c",
+                   &book.bid, book.bname,
+                   book.bauthor, &book.bstatus) != 4)
+            continue;
+
+        if (book.bid == id)
+        {
+            found = 1;
+
+            if (book.bstatus == 'A')
+            {
+                printf("Book is already available!\n");
+            }
+            else if (book.bstatus == 'I')
+            {
+                last_tab = strrchr(info, '\t');
+
+                if (last_tab == NULL)
+                {
+                    printf("Invalid book record!\n");
+                    break;
+                }
+
+                pos = line_start + (long)(last_tab - info) + 1;
+
+                if (fseek(librec, pos, SEEK_SET) != 0 ||
+                    fputc('A', librec) == EOF)
+                {
+                    printf("Unable to update book status!\n");
+                }
+                else
+                {
+                    printf("Book returned successfully!\n");
+                }
+            }
+            else
+            {
+                printf("Invalid book status!\n");
+            }
+
+            break;
+        }
+    }
+
+    if (!found)
+        printf("Book ID not found!\n");
+
+    fclose(librec);
+}
+
+/* Delete a book */
+void delete_book()
+{
+    char info[300];
+    int id, found = 0, can_delete = 0;
+
+    FILE *temp;
 
     librec = fopen("library.txt", "r");
 
     if (librec == NULL)
     {
-        printf("No books found!\n");
+        printf("Library file not found!\n");
         return;
     }
 
-    FILE *temp = fopen("temp.txt", "w");
+    temp = fopen("temp.txt", "w");
 
     if (temp == NULL)
     {
-        fclose(librec);
         printf("Unable to create temporary file!\n");
+        fclose(librec);
         return;
     }
-
-    while (fgets(line, sizeof(line), librec) != NULL)
-    {
-        if (sscanf(line, "%d\t%99[^\t]\t%99[^\t]\t %c",
-                   &book.bid, book.bname, book.bauthor,
-                   &book.bstatus) == 4)
-        {
-            if (book.bid == id)
-            {
-                found = 1;
-
-                if (book.bstatus == 'I')
-                {
-                    book.bstatus = 'A';
-                    printf("Book returned successfully!\n");
-                }
-                else
-                {
-                    printf("Book is already available!\n");
-                }
-
-                fprintf(temp, "%d\t%s\t%s\t%c\n",
-                        book.bid, book.bname, book.bauthor,
-                        book.bstatus);
-            }
-            else
-            {
-                fputs(line, temp);
-            }
-        }
-        else
-        {
-            fputs(line, temp);
-        }
-    }
-
-    fclose(librec);
-    fclose(temp);
-
-    if (remove("library.txt") == 0)
-        rename("temp.txt", "library.txt");
-    else
-    {
-        remove("temp.txt");
-        printf("Unable to update library file!\n");
-        return;
-    }
-
-    if (!found)
-        printf("Book not found!\n");
-}
-
-void delete_book()
-{
-    int id, found = 0, can_delete = 0;
-    char line[300];
 
     printf("\nEnter Book ID to delete: ");
 
     if (scanf("%d", &id) != 1)
     {
         printf("Invalid Book ID!\n");
-        while (getchar() != '\n');
-        return;
-    }
-
-    librec = fopen("library.txt", "r");
-
-    if (librec == NULL)
-    {
-        printf("No books found!\n");
-        return;
-    }
-
-    FILE *temp = fopen("temp.txt", "w");
-
-    if (temp == NULL)
-    {
+        while (getchar() != '\n' && !feof(stdin));
         fclose(librec);
-        printf("Unable to create temporary file!\n");
+        fclose(temp);
+        remove("temp.txt");
         return;
     }
 
-    while (fgets(line, sizeof(line), librec) != NULL)
+    while (fgets(info, sizeof(info), librec) != NULL)
     {
-        if (sscanf(line, "%d\t%99[^\t]\t%99[^\t]\t %c",
-                   &book.bid, book.bname, book.bauthor,
-                   &book.bstatus) == 4)
+        if (sscanf(info, "%d\t%99[^\t]\t%99[^\t]\t %c",
+                   &book.bid, book.bname,
+                   book.bauthor, &book.bstatus) == 4)
         {
             if (book.bid == id)
             {
@@ -443,53 +481,68 @@ void delete_book()
                 {
                     can_delete = 1;
                 }
-                else
+                else if (book.bstatus == 'I')
                 {
                     printf("Cannot delete an issued book!\n");
-                    fputs(line, temp);
+                    fputs(info, temp);
+                }
+                else
+                {
+                    printf("Invalid book status. Cannot delete!\n");
+                    fputs(info, temp);
                 }
             }
             else
             {
-                fputs(line, temp);
+                fputs(info, temp);
             }
         }
         else
         {
-            fputs(line, temp);
+            fputs(info, temp);
         }
     }
 
     fclose(librec);
     fclose(temp);
 
-    if(found == 1)
-    {
-        remove("library.bak");
-
-        if(rename("library.txt", "library.bak") != 0)
-        {
-            remove("temp.txt");
-            printf("\nUnable to replace library file!");
-            return;
-        }
-
-        if(rename("temp.txt", "library.txt") != 0)
-        {
-            rename("library.bak", "library.txt");
-            remove("temp.txt");
-
-            printf("\nUnable to update library file!");
-            return;
-        }
-
-        remove("library.bak");
-
-        printf("\nBook deleted successfully!");
-    }
-    else
+    if (!found)
     {
         remove("temp.txt");
-        printf("\nBook ID not found!");
-    }    
+        printf("Book ID not found!\n");
+        return;
+    }
+
+    if (!can_delete)
+    {
+        remove("temp.txt");
+        return;
+    }
+
+    remove("library.bak");
+
+    if (rename("library.txt", "library.bak") != 0)
+    {
+        remove("temp.txt");
+        printf("Unable to replace library file!\n");
+        return;
+    }
+
+    if (rename("temp.txt", "library.txt") != 0)
+    {
+        if (rename("library.bak", "library.txt") != 0)
+        {
+            printf("Unable to restore original file! Backup remains as library.bak\n");
+            remove("temp.txt");
+            return;
+        }
+
+        remove("temp.txt");
+        printf("Unable to update library file!\n");
+        return;
+    }
+
+    remove("library.bak");
+
+    printf("Book deleted successfully!\n");
 }
