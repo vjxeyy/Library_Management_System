@@ -21,6 +21,33 @@ struct bookrec
 
 FILE *librec;
 
+/* Check whether a Book ID already exists */
+int book_id_exists(int id)
+{
+    char line[300];
+    int temp_id;
+
+    librec = fopen("library.txt", "r");
+
+    if (librec == NULL)
+        return 0;
+
+    while (fgets(line, sizeof(line), librec) != NULL)
+    {
+        if (sscanf(line, "%d", &temp_id) == 1)
+        {
+            if (temp_id == id)
+            {
+                fclose(librec);
+                return 1;
+            }
+        }
+    }
+
+    fclose(librec);
+    return 0;
+}
+
 /* Main function */
 int main()
 {
@@ -235,33 +262,6 @@ void search_book()
 
     if (!found)
         printf("Book not found!\n");
-}
-
-/* Check whether a Book ID already exists */
-int book_id_exists(int id)
-{
-    char line[300];
-    int temp_id;
-
-    librec = fopen("library.txt", "r");
-
-    if (librec == NULL)
-        return 0;
-
-    while (fgets(line, sizeof(line), librec) != NULL)
-    {
-        if (sscanf(line, "%d", &temp_id) == 1)
-        {
-            if (temp_id == id)
-            {
-                fclose(librec);
-                return 1;
-            }
-        }
-    }
-
-    fclose(librec);
-    return 0;
 }
 
 /* Issue a book */
