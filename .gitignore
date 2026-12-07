@@ -1,0 +1,15 @@
+# Compiled executable
+library_management_system.exe
+library_management_system
+
+# Temporary files
+temp.txt
+library.bak
+
+# Object files
+*.o
+*.obj
+
+# Debug files
+*.pdb
+*.ilk
